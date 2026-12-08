@@ -28,13 +28,13 @@ for i in "${CHANNELS[@]}"; do
 		echo "Processing channel ${i} ${j} with number of versions: $(echo "${VERSIONS}" | wc -l)"
 		for VERSION in ${VERSIONS}; do
 			# Skip versions that were already deemed missing.
-			if echo "${MISSING_VERSIONS[@]}" | grep -q "${VERSION}/"; then
+			if grep -q "${VERSION}/" <<<"${MISSING_VERSIONS[*]}"; then
 				echo "Version: ${VERSION} already deemed missing, skipping."
 				continue
 			fi
 
 			# Skip versions we've already processed.
-			if echo "${ALREADY_PROCESSED_VERSIONS}" | grep -q "${VERSION}/"; then
+			if grep -q "${VERSION}/" <<<"${ALREADY_PROCESSED_VERSIONS}"; then
 				echo "Version: ${VERSION} already processed, skipping."
 
 				PROCESSED_VERSION=$(echo "${ALREADY_PROCESSED_VERSIONS}" | grep "${VERSION}/")

@@ -740,7 +740,7 @@ while IFS=, read -r package_name catalog_index; do
 
 	if [ "$install_status" -ne 0 ]; then
 		# Check if it's a "already exists" error and we're using + suffix
-		if [ "$skip_cleanup" = true ] && echo "$install_output" | grep -q "already exists"; then
+		if [ "$skip_cleanup" = true ] && grep -q "already exists" <<<"$install_output"; then
 			echo_color "$BLUE" "Operator subscription already exists (expected with + suffix), continuing..."
 		else
 			echo_color "$RED" "Operator installation failed but will still waiting for CSV"
@@ -863,9 +863,9 @@ EOF
 		--config-file=/config/certsuite_config.yaml \
 		--output-dir=/reports \
 		--label-filter=all >>"$LOG_FILE_PATH" 2>&1 || {
-		report_failure "$status" "$ns" "$actual_package_name" "$skip_cleanup" "CNF suite exited with errors"
-		continue
-	}
+			report_failure "$status" "$ns" "$actual_package_name" "$skip_cleanup" "CNF suite exited with errors"
+			continue
+		}
 
 	echo_color "$BLUE" "unlabel operator"
 	# Unlabel the operator
