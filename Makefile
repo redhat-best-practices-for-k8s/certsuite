@@ -149,7 +149,7 @@ install-lint:
 	@command -v golangci-lint >/dev/null 2>&1 || { echo "golangci-lint is not installed. Please install it: https://golangci-lint.run/welcome/install/"; exit 1; }
 
 install-shfmt:
-	go install mvdan.cc/sh/v3/cmd/shfmt@latest
+	go install mvdan.cc/sh/v3/cmd/shfmt@v3.15.0
 
 vet:
 	go vet ${GO_PACKAGES}
