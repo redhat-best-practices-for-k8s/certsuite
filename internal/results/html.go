@@ -29,6 +29,7 @@ func createClaimJSFile(claimFilePath, outputDir string) (filePath string, err er
 	jsClaimContent := "var initialjson = " + string(claimContent)
 
 	filePath = filepath.Join(outputDir, jsClaimVarFileName)
+	//nolint:gosec // G306: results assets are served to and read by users.
 	err = os.WriteFile(filePath, []byte(jsClaimContent), writeFilePerms)
 	if err != nil {
 		return "", fmt.Errorf("failed to write file %s: %w", filePath, err)
@@ -63,6 +64,7 @@ func CreateResultsWebFiles(outputDir, claimFileName string) (filePaths []string,
 
 	filePaths = []string{claimJSFilePath}
 	for _, f := range staticFiles {
+		//nolint:gosec // G306: results assets are served to and read by users.
 		err := os.WriteFile(f.Path, f.Content, writeFilePerms)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create file %s: %w", f.Path, err)

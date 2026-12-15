@@ -505,6 +505,7 @@ func TestGetConfigurationFromClaimFileRestoresPodServiceAccountMaps(t *testing.T
 		Results:        map[string]claim.Result{},
 	}}
 	claimFile := t.TempDir() + "/claim.json"
+	//nolint:gosec // G306: test fixture written to a temp dir.
 	require.NoError(t, os.WriteFile(claimFile, MarshalClaimOutput(claimRoot), claimFilePermissions))
 
 	loaded, err := GetConfigurationFromClaimFile(claimFile)
