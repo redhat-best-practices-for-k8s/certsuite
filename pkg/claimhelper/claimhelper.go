@@ -287,6 +287,7 @@ func (c *ClaimBuilder) ToJUnitXML(outputFile string, startTime, endTime time.Tim
 	}
 
 	log.Info("Writing JUnit XML file: %s", outputFile)
+	//nolint:gosec // G306: JUnit output is shared with reviewers and CI consumers.
 	err = os.WriteFile(outputFile, payload, claimFilePermissions)
 	if err != nil {
 		log.Fatal("Failed to write the xml file")
@@ -405,6 +406,7 @@ func MarshalClaimOutput(claimRoot *claim.Root) []byte {
 // WriteClaimOutput writes the output payload to the claim file.  In the event of an error, this method fatally fails.
 func WriteClaimOutput(claimOutputFile string, payload []byte) {
 	log.Info("Writing claim data to %s", claimOutputFile)
+	//nolint:gosec // G306: claim output is shared with reviewers and uploaded to collectors.
 	err := os.WriteFile(claimOutputFile, payload, claimFilePermissions)
 	if err != nil {
 		log.Fatal("Error writing claim data:\n%s", string(payload))

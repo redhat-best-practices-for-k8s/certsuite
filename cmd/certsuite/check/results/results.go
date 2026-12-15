@@ -199,6 +199,7 @@ func generateTemplateFile(resultsDB map[string]string) error {
 		return fmt.Errorf("could not encode template yaml, err: %w", err)
 	}
 
+	//nolint:gosec // G306: generated template is meant to be read and edited by users.
 	err = os.WriteFile(TestResultsTemplateFileName, yamlTemplate.Bytes(), TestResultsTemplateFilePermissions)
 	if err != nil {
 		return fmt.Errorf("could not write to file %q: %w", TestResultsTemplateFileName, err)

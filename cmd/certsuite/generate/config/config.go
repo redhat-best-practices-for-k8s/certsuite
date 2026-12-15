@@ -150,6 +150,7 @@ func saveConfiguration(config *configuration.TestConfiguration) {
 		return
 	}
 
+	//nolint:gosec // G306: generated config is meant to be read and edited by users.
 	err = os.WriteFile(configFileName, configYaml, defaultConfigFilePermissions)
 	if err != nil {
 		log.Printf("could not write file, err: %v", err)
