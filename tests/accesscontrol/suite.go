@@ -387,18 +387,77 @@ func testSecConRunAsNonRoot(check *checksdb.Check, env *provider.TestEnvironment
 		nonCompliantContainers, nonComplianceReason := put.GetRunAsNonRootFalseContainers(knownContainersToSkip)
 		if len(nonCompliantContainers) == 0 {
 			compliantObjects = append(compliantObjects, testhelper.NewPodReportObject(put.Namespace, put.Name, "Pod is configured with RunAsNonRoot=true or RunAsUser!=0 at pod or container level.", true))
-		} else {
-			nonCompliantObjects = append(nonCompliantObjects, testhelper.NewPodReportObject(put.Namespace, put.Name, "One or more containers of the pod are running with root user", false))
-			for index := range nonCompliantContainers {
-				check.LogError("Pod %s/%s, container %q is not compliant: %s", put.Namespace, put.Name, nonCompliantContainers[index].Name, nonComplianceReason[index])
+			continue
+		}
 
-				nonCompliantObjects = append(nonCompliantObjects, testhelper.NewContainerReportObject(put.Namespace, put.Name, nonCompliantContainers[index].Name,
-					nonComplianceReason[index], false))
+		hasNonCompliantContainers := false
+		hasDPDKUserNamespaceException := false
+		for index := range nonCompliantContainers {
+			if allowed, reason := getDPDKUserNamespaceRootExceptionReason(put, nonCompliantContainers[index]); allowed {
+				check.LogInfo("Pod %s/%s, container %q is compliant by exception: %s", put.Namespace, put.Name, nonCompliantContainers[index].Name, reason)
+				compliantObjects = append(compliantObjects, testhelper.NewContainerReportObject(put.Namespace, put.Name, nonCompliantContainers[index].Name,
+					reason, true))
+				hasDPDKUserNamespaceException = true
+				continue
 			}
+
+			if !hasNonCompliantContainers {
+				nonCompliantObjects = append(nonCompliantObjects, testhelper.NewPodReportObject(put.Namespace, put.Name, "One or more containers of the pod are running with root user", false))
+				hasNonCompliantContainers = true
+			}
+			check.LogError("Pod %s/%s, container %q is not compliant: %s", put.Namespace, put.Name, nonCompliantContainers[index].Name, nonComplianceReason[index])
+
+			nonCompliantObjects = append(nonCompliantObjects, testhelper.NewContainerReportObject(put.Namespace, put.Name, nonCompliantContainers[index].Name,
+				nonComplianceReason[index], false))
+		}
+
+		if !hasNonCompliantContainers {
+			message := "Pod is configured with RunAsNonRoot=true or RunAsUser!=0 at pod or container level."
+			if hasDPDKUserNamespaceException {
+				message = "Pod is compliant because containers either do not run as root or use the allowed DPDK user-namespace root exception."
+			}
+			compliantObjects = append(compliantObjects, testhelper.NewPodReportObject(put.Namespace, put.Name, message, true))
 		}
 	}
 
 	check.SetResult(compliantObjects, nonCompliantObjects)
+}
+
+func getDPDKUserNamespaceRootExceptionReason(pod *provider.Pod, cut *provider.Container) (bool, string) {
+	if pod == nil || cut == nil {
+		return false, ""
+	}
+
+	effectiveRunAsUser := getEffectiveRunAsUser(pod, cut)
+	if effectiveRunAsUser == nil || *effectiveRunAsUser != 0 {
+		return false, ""
+	}
+
+	if pod.Spec.HostUsers == nil || *pod.Spec.HostUsers {
+		return false, ""
+	}
+
+	if cut.SecurityContext == nil || cut.SecurityContext.ProcMount == nil || *cut.SecurityContext.ProcMount != corev1.UnmaskedProcMount {
+		return false, ""
+	}
+
+	if !isContainerCapabilitySet(cut.SecurityContext.Capabilities, "NET_ADMIN") {
+		return false, ""
+	}
+
+	return true, "Container runs as UID 0 but uses hostUsers=false, procMount=Unmasked, and NET_ADMIN; allowing the DPDK user-namespace sysctl configuration exception"
+}
+
+func getEffectiveRunAsUser(pod *provider.Pod, cut *provider.Container) *int64 {
+	if cut != nil && cut.SecurityContext != nil && cut.SecurityContext.RunAsUser != nil {
+		return cut.SecurityContext.RunAsUser
+	}
+
+	if pod != nil && pod.Spec.SecurityContext != nil && pod.Spec.SecurityContext.RunAsUser != nil {
+		return pod.Spec.SecurityContext.RunAsUser
+	}
+
+	return nil
 }
 
 // testSecConPrivilegeEscalation verifies that the container is not allowed privilege escalation

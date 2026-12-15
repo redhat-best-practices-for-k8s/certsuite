@@ -133,6 +133,108 @@ func Test_isContainerCapabilitySet(t *testing.T) {
 	}
 }
 
+func TestGetDPDKUserNamespaceRootExceptionReason(t *testing.T) {
+	tests := []struct {
+		name           string
+		pod            *provider.Pod
+		container      *provider.Container
+		expectedOK     bool
+		expectedReason string
+	}{
+		{
+			name: "allows DPDK user namespace exception",
+			pod: &provider.Pod{
+				Pod: &corev1.Pod{Spec: corev1.PodSpec{
+					HostUsers:       boolPtr(false),
+					SecurityContext: &corev1.PodSecurityContext{RunAsUser: int64Ptr(0)},
+				}},
+			},
+			container: &provider.Container{Container: &corev1.Container{SecurityContext: &corev1.SecurityContext{
+				ProcMount:    procMountPtr(corev1.UnmaskedProcMount),
+				Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"NET_ADMIN"}},
+			}}},
+			expectedOK:     true,
+			expectedReason: "Container runs as UID 0 but uses hostUsers=false, procMount=Unmasked, and NET_ADMIN; allowing the DPDK user-namespace sysctl configuration exception",
+		},
+		{
+			name: "rejects when hostUsers is true",
+			pod: &provider.Pod{
+				Pod: &corev1.Pod{Spec: corev1.PodSpec{
+					HostUsers:       boolPtr(true),
+					SecurityContext: &corev1.PodSecurityContext{RunAsUser: int64Ptr(0)},
+				}},
+			},
+			container: &provider.Container{Container: &corev1.Container{SecurityContext: &corev1.SecurityContext{
+				ProcMount:    procMountPtr(corev1.UnmaskedProcMount),
+				Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"NET_ADMIN"}},
+			}}},
+			expectedOK: false,
+		},
+		{
+			name: "rejects when procMount is not unmasked",
+			pod: &provider.Pod{
+				Pod: &corev1.Pod{Spec: corev1.PodSpec{
+					HostUsers:       boolPtr(false),
+					SecurityContext: &corev1.PodSecurityContext{RunAsUser: int64Ptr(0)},
+				}},
+			},
+			container: &provider.Container{Container: &corev1.Container{SecurityContext: &corev1.SecurityContext{
+				ProcMount:    procMountPtr(corev1.DefaultProcMount),
+				Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"NET_ADMIN"}},
+			}}},
+			expectedOK: false,
+		},
+		{
+			name: "rejects when NET_ADMIN is missing",
+			pod: &provider.Pod{
+				Pod: &corev1.Pod{Spec: corev1.PodSpec{
+					HostUsers:       boolPtr(false),
+					SecurityContext: &corev1.PodSecurityContext{RunAsUser: int64Ptr(0)},
+				}},
+			},
+			container: &provider.Container{Container: &corev1.Container{SecurityContext: &corev1.SecurityContext{
+				ProcMount:    procMountPtr(corev1.UnmaskedProcMount),
+				Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"NET_RAW"}},
+			}}},
+			expectedOK: false,
+		},
+		{
+			name: "rejects when effective runAsUser is non-root",
+			pod: &provider.Pod{
+				Pod: &corev1.Pod{Spec: corev1.PodSpec{
+					HostUsers:       boolPtr(false),
+					SecurityContext: &corev1.PodSecurityContext{RunAsUser: int64Ptr(1000)},
+				}},
+			},
+			container: &provider.Container{Container: &corev1.Container{SecurityContext: &corev1.SecurityContext{
+				ProcMount:    procMountPtr(corev1.UnmaskedProcMount),
+				Capabilities: &corev1.Capabilities{Add: []corev1.Capability{"NET_ADMIN"}},
+			}}},
+			expectedOK: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotOK, gotReason := getDPDKUserNamespaceRootExceptionReason(tt.pod, tt.container)
+			assert.Equal(t, tt.expectedOK, gotOK)
+			assert.Equal(t, tt.expectedReason, gotReason)
+		})
+	}
+}
+
+func boolPtr(b bool) *bool {
+	return &b
+}
+
+func int64Ptr(v int64) *int64 {
+	return &v
+}
+
+func procMountPtr(v corev1.ProcMountType) *corev1.ProcMountType {
+	return &v
+}
+
 func Test_isOwnedByOLM(t *testing.T) {
 	tests := []struct {
 		name string

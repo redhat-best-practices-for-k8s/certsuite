@@ -28,7 +28,7 @@ const (
 	// TODO: Add more exception processes if/when we encounter more opportunities with partners
 	IsRedHatReleaseExceptionProcess = `Document which containers are not able to meet the RHEL-based container requirement and if/when the base image can be updated.`
 
-	SecConNonRootUserExceptionProcess = `No exceptions - will only be considered under special circumstances. Must identify which container needs access and document why with details.`
+	SecConNonRootUserExceptionProcess = `Pods and containers should not run as root. A special exception is allowed for the DPDK user-namespace sysctl use case when the pod uses hostUsers=false and the container uses procMount=Unmasked together with the required capabilities. Document which container needs this configuration and why.`
 
 	SecConCapabilitiesExceptionProcess = `Identify the pod that is needing special capabilities and document why`
 
