@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   # Schedule a daily cron at midnight UTC
   schedule:
-    - cron: '0 0 * * *'
+    - cron: '47 0 * * *'
 
 permissions:
   contents: read
