@@ -92,6 +92,7 @@ jobs:
     if: needs.build-and-store.result == 'success'
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         suite: ${{ fromJson(inputs.suites) }}
         # run-type: [binary, image]
