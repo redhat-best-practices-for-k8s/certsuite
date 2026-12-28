@@ -136,7 +136,7 @@ jobs:
           exit 1
 
       - name: Deploy the OCP Cluster
-        uses: palmsoftware/quick-ocp@ba57d9b555f4e17437a872c6e164de7c56b80195 # v1.1.2
+        uses: palmsoftware/quick-ocp@ad8d5b7ceff7931380b2ba976e009ee0194c370d # v1.1.3
         with:
           ocpPullSecret: ${{ secrets.CRC_PULL_SECRET }}
           bundleCache: true
