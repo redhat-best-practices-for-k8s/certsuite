@@ -75,13 +75,13 @@ jobs:
           chmod +x $CM_BIN
 
       - name: Install Shfmt
-        uses: mfinelli/setup-shfmt@a25fda4c1fe115aec0f85e04126610841bc3141d # v4.0.1
+        uses: mfinelli/setup-shfmt@3322b7e3451eefe35e3b34bc5f22218f232096f2 # v5.0.0
         with:
           shfmt-version: 3.15.0
 
       # Run independent linters in parallel for faster execution
       - name: Golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         background: true
         with:
           args: --timeout 10m0s
