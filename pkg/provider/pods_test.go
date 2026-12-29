@@ -236,6 +236,37 @@ func TestContainsIstioProxy(t *testing.T) {
 	}
 }
 
+func TestNewPodContainsIstioNativeSidecar(t *testing.T) {
+	restartAlways := corev1.ContainerRestartPolicyAlways
+	pod := NewPod(&corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-0", Namespace: "test-cnf"},
+		Spec: corev1.PodSpec{
+			InitContainers: []corev1.Container{
+				{Name: "istio-validation", Image: "proxyv2:1.31.4-am1"},
+				{Name: IstioProxyContainerName, Image: "proxyv2:1.31.4-am1", RestartPolicy: &restartAlways},
+			},
+			Containers: []corev1.Container{{Name: "test", Image: "workload:latest"}},
+		},
+		Status: corev1.PodStatus{
+			InitContainerStatuses: []corev1.ContainerStatus{{
+				Name:        IstioProxyContainerName,
+				Ready:       true,
+				State:       corev1.ContainerState{Running: &corev1.ContainerStateRunning{}},
+				ContainerID: "cri-o://native-proxy",
+			}},
+			ContainerStatuses: []corev1.ContainerStatus{{
+				Name:        "test",
+				Ready:       true,
+				State:       corev1.ContainerState{Running: &corev1.ContainerStateRunning{}},
+				ContainerID: "cri-o://workload",
+			}},
+		},
+	})
+
+	assert.True(t, pod.ContainsIstioProxy())
+	assert.Equal(t, []string{"test", IstioProxyContainerName}, containerNames(pod.Containers))
+}
+
 func TestHasNodeSelector(t *testing.T) {
 	testCases := []struct {
 		testPod        Pod
