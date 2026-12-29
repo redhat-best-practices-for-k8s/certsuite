@@ -1180,6 +1180,84 @@ func Test_getPodContainers(t *testing.T) {
 	}
 }
 
+func TestGetPodContainersIstioNativeSidecar(t *testing.T) {
+	restartAlways := corev1.ContainerRestartPolicyAlways
+	proxyImage := "proxyv2:1.31.4-am1"
+	pod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-0", Namespace: "test-cnf"},
+		Spec: corev1.PodSpec{
+			NodeName: "worker-0",
+			InitContainers: []corev1.Container{
+				{Name: "istio-validation", Image: proxyImage},
+				{Name: IstioProxyContainerName, Image: proxyImage, RestartPolicy: &restartAlways},
+			},
+			Containers: []corev1.Container{{Name: "test", Image: "workload:latest"}},
+		},
+		Status: corev1.PodStatus{
+			InitContainerStatuses: []corev1.ContainerStatus{
+				{
+					Name:  "istio-validation",
+					Ready: true,
+					State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Reason: "Completed"}},
+				},
+				{
+					Name:        IstioProxyContainerName,
+					Ready:       true,
+					State:       corev1.ContainerState{Running: &corev1.ContainerStateRunning{}},
+					ContainerID: "cri-o://native-proxy",
+				},
+			},
+			ContainerStatuses: []corev1.ContainerStatus{
+				{
+					Name:        "test",
+					Ready:       true,
+					State:       corev1.ContainerState{Running: &corev1.ContainerStateRunning{}},
+					ContainerID: "cri-o://workload",
+				},
+			},
+		},
+	}
+
+	included := getPodContainers(pod, false)
+	assert.Equal(t, []string{"test", IstioProxyContainerName}, containerNames(included))
+
+	var proxy *Container
+	for _, container := range included {
+		if container.IsIstioProxy() {
+			proxy = container
+		}
+	}
+	if assert.NotNil(t, proxy) {
+		assert.True(t, proxy.Status.Ready)
+		assert.NotNil(t, proxy.Status.State.Running)
+		assert.Equal(t, "cri-o", proxy.Runtime)
+		assert.Equal(t, "native-proxy", proxy.UID)
+	}
+	assert.Equal(t, []string{"test"}, containerNames(getPodContainers(pod, true)))
+
+	pod.Spec.InitContainers[1].RestartPolicy = nil
+	assert.Equal(t, []string{"test"}, containerNames(getPodContainers(pod, false)))
+
+	pod.Spec.InitContainers = nil
+	pod.Spec.Containers = append(pod.Spec.Containers, corev1.Container{Name: IstioProxyContainerName, Image: proxyImage})
+	pod.Status.ContainerStatuses = append(pod.Status.ContainerStatuses, corev1.ContainerStatus{
+		Name:        IstioProxyContainerName,
+		Ready:       true,
+		State:       corev1.ContainerState{Running: &corev1.ContainerStateRunning{}},
+		ContainerID: "cri-o://regular-proxy",
+	})
+	assert.Equal(t, []string{"test", IstioProxyContainerName}, containerNames(getPodContainers(pod, false)))
+	assert.Equal(t, []string{"test"}, containerNames(getPodContainers(pod, true)))
+}
+
+func containerNames(containers []*Container) []string {
+	names := make([]string, len(containers))
+	for i, container := range containers {
+		names[i] = container.Name
+	}
+	return names
+}
+
 func TestSetNeedsRefresh(t *testing.T) {
 	loaded = true
 	env := &TestEnvironment{}

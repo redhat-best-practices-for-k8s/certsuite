@@ -468,22 +468,66 @@ func updateCrUnderTest(scaleCrUnderTest []autodiscover.ScaleObject) []ScaleObjec
 	return scaleCrUndeTestTemp
 }
 
-func getPodContainers(aPod *corev1.Pod, useIgnoreList bool) (containerList []*Container) {
-	for j := 0; j < len(aPod.Spec.Containers); j++ {
-		cut := &(aPod.Spec.Containers[j])
-
-		var cutStatus corev1.ContainerStatus
-		// get Status for current container
-		for index := range aPod.Status.ContainerStatuses {
-			if aPod.Status.ContainerStatuses[index].Name == cut.Name {
-				cutStatus = aPod.Status.ContainerStatuses[index]
-				break
-			}
+// getPodContainers returns the containers evaluated for a pod.
+//
+// Istio 1.27 injects istio-proxy as a native sidecar: an init container with
+// restartPolicy Always, and records its status under initContainerStatuses.
+// That container is included here so service-mesh detection and the Istio port
+// exemptions see it. The ignore list still drops it from the graded container
+// list, matching a proxy injected as a regular container. One-shot init
+// containers, including istio-validation, stay out of the list.
+func getPodContainers(aPod *corev1.Pod, useIgnoreList bool) []*Container {
+	containers := collectContainers(aPod, containerPtrs(aPod.Spec.Containers), aPod.Status.ContainerStatuses, useIgnoreList)
+	for _, sidecar := range collectContainers(aPod, istioNativeSidecarPtrs(aPod), aPod.Status.InitContainerStatuses, useIgnoreList) {
+		if !containerListHasName(containers, sidecar.Name) {
+			containers = append(containers, sidecar)
 		}
+	}
+	return containers
+}
+
+func containerPtrs(containers []corev1.Container) []*corev1.Container {
+	ptrs := make([]*corev1.Container, len(containers))
+	for i := range containers {
+		ptrs[i] = &containers[i]
+	}
+	return ptrs
+}
+
+func istioNativeSidecarPtrs(aPod *corev1.Pod) []*corev1.Container {
+	var sidecars []*corev1.Container
+	for i := range aPod.Spec.InitContainers {
+		container := &aPod.Spec.InitContainers[i]
+		if isIstioNativeSidecar(container) {
+			sidecars = append(sidecars, container)
+		}
+	}
+	return sidecars
+}
+
+func isIstioNativeSidecar(container *corev1.Container) bool {
+	return container.Name == IstioProxyContainerName &&
+		container.RestartPolicy != nil &&
+		*container.RestartPolicy == corev1.ContainerRestartPolicyAlways
+}
+
+func containerListHasName(containers []*Container, name string) bool {
+	for _, container := range containers {
+		if container.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func collectContainers(aPod *corev1.Pod, specs []*corev1.Container, statuses []corev1.ContainerStatus, useIgnoreList bool) []*Container {
+	containerList := make([]*Container, 0, len(specs))
+	for _, cut := range specs {
+		cutStatus := containerStatusByName(statuses, cut.Name)
 		aRuntime, uid := GetRuntimeUID(&cutStatus)
 		container := Container{Podname: aPod.Name, Namespace: aPod.Namespace,
 			NodeName: aPod.Spec.NodeName, Container: cut, Status: cutStatus, Runtime: aRuntime, UID: uid,
-			ContainerImageIdentifier: buildContainerImageSource(aPod.Spec.Containers[j].Image, cutStatus.ImageID)}
+			ContainerImageIdentifier: buildContainerImageSource(cut.Image, cutStatus.ImageID)}
 
 		// Warn if readiness probe did not succeeded yet.
 		if !cutStatus.Ready {
@@ -514,6 +558,15 @@ func getPodContainers(aPod *corev1.Pod, useIgnoreList bool) (containerList []*Co
 		containerList = append(containerList, &container)
 	}
 	return containerList
+}
+
+func containerStatusByName(statuses []corev1.ContainerStatus, name string) corev1.ContainerStatus {
+	for i := range statuses {
+		if statuses[i].Name == name {
+			return statuses[i]
+		}
+	}
+	return corev1.ContainerStatus{}
 }
 
 func isSkipHelmChart(helmName string, skipHelmChartList []configuration.SkipHelmChartList) bool {
